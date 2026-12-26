@@ -14,19 +14,39 @@ The scoring model is an ensemble of two different approaches:
 
 ## Screenshots
 
-**Operations dashboard (day mode)** — live stats, flagged transactions and
-quick actions in one screen.
+**Overview** — live stats (transactions checked, fraud blocked, money
+protected, false alarms), recently flagged transactions and quick actions.
 
-![Operations dashboard, day mode](docs/dashboard.svg)
+![Overview](docs/screenshots/overview.svg)
+
+**Live Transactions** — simulated card traffic scored in real time, with
+filters, search and the main reason for every decision.
+
+![Live Transactions](docs/screenshots/live.svg)
+
+**Test a Transaction** — try ready-made examples (normal shopping, stolen
+card, account takeover) or fill in your own details and see the decision,
+risk score and reasons.
+
+![Test a Transaction](docs/screenshots/test.svg)
+
+**Transaction detail** — click any transaction to see it as a card, with the
+decision, risk bar, reasons and expandable full details.
+
+![Transaction detail](docs/screenshots/card-detail.svg)
+
+**Model Performance** — precision, recall, F1 and false alarms in plain
+English, from the held-out test set.
+
+![Model Performance](docs/screenshots/performance.svg)
+
+**How It Works** — the three steps and what each of the two models does.
+
+![How It Works](docs/screenshots/how.svg)
 
 **Night mode** — the same dashboard with the dark theme.
 
-![Operations dashboard, night mode](docs/dashboard-night.svg)
-
-**Transaction detail** — click any transaction to see the card, the decision,
-the risk score and the reasons behind it.
-
-![Transaction card detail](docs/card-detail.svg)
+![Night mode](docs/screenshots/night.svg)
 
 ## Why this problem is interesting
 
