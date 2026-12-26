@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Fraud Detection — Dashboard</title>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("fraud-theme"); } catch (e) {}
+  if (t !== "day" && t !== "night") {
+    t = (window.matchMedia &&
+         window.matchMedia("(prefers-color-scheme: dark)").matches) ? "night" : "day";
+  }
+  document.documentElement.setAttribute("data-theme", t);
+})();
+</script>
+<style>
+  /* Day (bright) theme: warm cream, dark brown text, deep green accent */
+  :root, :root[data-theme="day"] {
+    color-scheme: light;
+    --bg: #faf6ee; --card: #fffdf8; --border: #e4dac6;
+    --text: #2b2118; --muted: #6b5d4c; --accent: #146c43;
+    --accent-hover: #0f5735; --accent-soft: #e4efe4; --accent-text: #146c43;
+    --hover: #f4ecdd; --surface-soft: #fbf7ee;
+    --row-border: #efe6d3; --row-hover: #fbf4e6; --selected: #e4efe4;
+    --new-row: #fbe9bf; --track: #eadfc8; --focus: #8fbfa2;
+    --dot-off: #c9b995; --input-bg: #ffffff;
+    --chip-active-bg: #2b2118; --chip-active-text: #fff8ec;
+    --green-bg: #e2f0e4; --green: #146c43;
+    --amber-bg: #faeed3; --amber: #8a5d00;
+    --red-bg: #fbe7e2; --red: #b42318;
+    --ccard-bg: #1e3a2f; --ccard-text: #f3efe4; --ccard-muted: #b9c9ba;
+    --overlay: rgba(43, 33, 24, 0.45);
+  }
+  /* Night theme: dark charcoal, white text, teal accent */
+  :root[data-theme="night"] {
+    color-scheme: dark;
+    --bg: #16191d; --card: #1f2329; --border: #333a43;
+    --text: #f2f5f7; --muted: #a9b3bd; --accent: #0f766e;
+    --accent-hover: #115e59; --accent-soft: #12333a; --accent-text: #2dd4bf;
+    --hover: #262c34; --surface-soft: #23282f;
+    --row-border: #2b313a; --row-hover: #242a31; --selected: #14343b;
+    --new-row: #3d3420; --track: #333a43; --focus: #2dd4bf;
+    --dot-off: #4b5563; --input-bg: #171b20;
+    --chip-active-bg: #0f766e; --chip-active-text: #ffffff;
+    --green-bg: #14352a; --green: #5fd68b;
+    --amber-bg: #3a2f14; --amber: #f2c14e;
+    --red-bg: #3d1d1d; --red: #ff9d94;
+    --ccard-bg: #0e2e33; --ccard-text: #e8f4f2; --ccard-muted: #9fc4c0;
+    --overlay: rgba(0, 0, 0, 0.6);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px; line-height: 1.5;
+  }
+
+  /* ---------- App shell: sidebar + one section at a time ---------- */
+  .shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+  .sidebar {
+    background: var(--card); border-right: 1px solid var(--border);
+    padding: 20px 14px; display: flex; flex-direction: column; gap: 4px;
+    position: sticky; top: 0; height: 100vh;
+  }
+  .brand { padding: 2px 10px 16px; }
+  .brand h1 { font-size: 18px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .brand p { color: var(--muted); font-size: 12.5px; margin: 3px 0 0; }
+  .nav-label {
+    color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.07em;
+    text-transform: uppercase; padding: 10px 10px 5px;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 10px 12px; min-height: 44px; border: 1px solid transparent;
+    border-radius: 8px; background: transparent; color: var(--text);
+    font-size: 14.5px; font-weight: 550; cursor: pointer;
+  }
+  .nav-item:hover { background: var(--hover); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
+  .nav-item .nav-dot {
+    flex: none; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dot-off);
+  }
+  .nav-item.active .nav-dot { background: var(--accent-text); }
+  .sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+  .status { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 7px; padding: 8px 10px 2px; }
+  .status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dot-off); flex: none; }
+  .status.online .dot { background: var(--green); }
+  .theme-toggle { width: 100%; min-height: 40px; padding: 8px 14px; font-size: 13.5px; }
+
+  main { padding: 26px 30px 40px; min-width: 0; }
+  .view { display: none; max-width: 1180px; margin: 0 auto; }
+  .view.active { display: block; }
+  .view-head { margin-bottom: 18px; }
+  .view-head h2 { font-size: 22px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .view-head p { color: var(--muted); margin: 5px 0 0; max-width: 780px; font-size: 14.5px; }
+
+  button {
+    font: inherit; font-size: 14px; font-weight: 550; cursor: pointer;
+    border-radius: 7px; padding: 9px 15px; min-height: 40px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--focus); outline-offset: 1px;
+  }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 18px; }
+  .card-head { padding: 15px 18px 12px; }
+  .card-head h3 { font-size: 16px; font-weight: 650; margin: 0; }
+  .card-head .hint { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
+  .card-body { padding: 6px 18px 18px; }
+
+  /* ---------- Overview ---------- */
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .stat .value { font-size: 26px; font-weight: 650; margin-top: 2px; letter-spacing: -0.02em; }
+  .stat .note { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+  .overview-grid > * { min-width: 0; }
+  .flagged-row {
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    padding: 11px 18px; min-height: 56px; border: none; border-radius: 0;
+    border-bottom: 1px solid var(--row-border); background: transparent;
+  }
+  .flagged-row:hover { background: var(--row-hover); }
+  .flagged-row:last-child { border-bottom: none; }
+  .flagged-main { flex: 1; min-width: 0; }
+  .flagged-main b { display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flagged-main span { color: var(--muted); font-size: 12.5px; }
+  .flagged-amount { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .quick-actions { display: flex; flex-direction: column; gap: 9px; }
+  .quick-actions button { width: 100%; min-height: 46px; text-align: left; padding: 10px 14px; }
+  .quick-actions button b { display: block; font-size: 14.5px; }
+  .quick-actions button span { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .quick-actions button.primary span { color: rgba(255,255,255,0.85); }
+
+  /* ---------- Live feed ---------- */
+  .feed-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 0 18px 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { min-height: 36px; padding: 6px 13px; border-radius: 999px; font-size: 13.5px; }
+  .chip.active { background: var(--chip-active-bg); border-color: var(--chip-active-bg); color: var(--chip-active-text); }
+  .search { flex: 1 1 170px; max-width: 240px; }
+  .search input { width: 100%; }
+  .feed-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .table-scroll { overflow: auto; max-height: calc(100vh - 330px); min-height: 220px; }
+  col.col-card { width: 12%; } col.col-merchant { width: 17%; }
+  col.col-city { width: 12%; } col.col-amount { width: 11%; }
+  col.col-risk { width: 14%; } col.col-decision { width: 10%; }
+  col.col-why { width: 24%; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  thead th {
+    position: sticky; top: 0; z-index: 1;
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 9px 14px; border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border); background: var(--surface-soft);
+  }
+  td { padding: 11px 14px; white-space: nowrap; border-bottom: 1px solid var(--row-border); vertical-align: middle; overflow: hidden; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--row-hover); }
+  tbody tr.new { animation: row-in 1.6s ease-out; }
+  @keyframes row-in { from { background: var(--new-row); } to { background: transparent; } }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  .cardnum { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .sub-note { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    display: inline-block; padding: 3px 11px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 650; text-transform: capitalize;
+  }
+  .badge.allow { background: var(--green-bg); color: var(--green); }
+  .badge.review { background: var(--amber-bg); color: var(--amber); }
+  .badge.block { background: var(--red-bg); color: var(--red); }
+  .reasons { color: var(--muted); font-size: 13px; white-space: normal; overflow: visible; }
+  .risk-cell { min-width: 0; }
+  .risk-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .risk-top b { font-variant-numeric: tabular-nums; }
+  .risk-label { color: var(--muted); font-weight: 600; }
+  .risk-bar { height: 6px; border-radius: 3px; background: var(--track); margin-top: 4px; overflow: hidden; }
+  .risk-fill { height: 100%; border-radius: 3px; }
+  .risk-fill.low { background: #2e9e62; }
+  .risk-fill.medium { background: #d99a16; }
+  .risk-fill.high { background: #d64541; }
+  .empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+  .empty p { margin: 0 0 14px; font-size: 15px; color: var(--text); }
+  .empty .sub { font-size: 13.5px; color: var(--muted); margin-top: -8px; }
+
+  /* ---------- Test a transaction ---------- */
+  .test-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; align-items: start; }
+  .test-grid > * { min-width: 0; }
+  .try-label { font-size: 13px; font-weight: 650; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 18px; }
+  .preset { text-align: left; padding: 10px 12px; min-height: 58px; }
+  .preset b { display: block; font-size: 13.5px; }
+  .preset span { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .preset.active { border-color: var(--accent); background: var(--accent-soft); }
+  form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; font-weight: 550; }
+  input, select {
+    width: 100%; font: inherit; font-size: 14.5px; padding: 10px 11px; min-height: 42px;
+    border: 1px solid var(--border); border-radius: 7px; background: var(--input-bg); color: var(--text);
+  }
+  input:focus, select:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
+  input.invalid { border-color: var(--red); }
+  .field-hint { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  details.more { border: 1px solid var(--border); border-radius: 8px; padding: 4px 14px; margin-bottom: 14px; }
+  details.more summary {
+    cursor: pointer; font-weight: 600; font-size: 14px; padding: 9px 0;
+    color: var(--accent-text); list-style-position: outside;
+  }
+  details.more .inner { padding: 8px 0 6px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); min-height: 36px; }
+  .check input { width: 18px; height: 18px; min-height: 0; }
+  .checks { display: flex; flex-direction: column; margin-bottom: 8px; }
+  .form-error {
+    display: none; background: var(--red-bg); color: var(--red);
+    border-radius: 7px; padding: 10px 13px; font-size: 13.5px; margin-bottom: 12px;
+  }
+  .score-btn { width: 100%; min-height: 46px; font-size: 15px; }
+  .result-card { position: sticky; top: 26px; }
+  .result-empty { color: var(--muted); font-size: 14px; padding: 6px 0 10px; }
+  .result .verdict { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+  .result .verdict .big { font-size: 21px; font-weight: 700; text-transform: capitalize; }
+  .result .verdict .meaning { color: var(--muted); font-size: 13.5px; flex: 1 1 170px; }
+  .result .risk-line { margin: 14px 0 4px; }
+  .result .risk-bar { height: 9px; border-radius: 5px; }
+  .result .risk-top { font-size: 13.5px; margin-bottom: 5px; }
+  .result h4, .modal-body h4 { font-size: 14.5px; margin: 15px 0 6px; }
+  .result ul, .modal-body ul { margin: 0; padding-left: 19px; color: var(--muted); }
+  .result li, .modal-body li { margin-bottom: 3px; }
+  .result .next {
+    margin-top: 14px; background: var(--accent-soft); border-radius: 7px;
+    padding: 10px 13px; font-size: 13.5px;
+  }
+  .result .scores, .model-scores { color: var(--muted); font-size: 12.5px; margin-top: 11px; }
+  .result .view-card-btn { width: 100%; margin-top: 14px; min-height: 44px; }
+
+  /* ---------- Performance / How it works ---------- */
+  .metric-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px;
+    padding: 11px 0; border-bottom: 1px solid var(--row-border); align-items: baseline;
+  }
+  .metric-row:last-of-type { border-bottom: none; }
+  .metric-row .name { font-weight: 600; font-size: 14.5px; grid-column: 1; grid-row: 1; }
+  .metric-row .plain { color: var(--muted); font-size: 13px; grid-column: 1; grid-row: 2; }
+  .metric-row .value {
+    font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums;
+    grid-column: 2; grid-row: 1 / span 2; align-self: center;
+  }
+  .footnote { color: var(--muted); font-size: 13px; margin-top: 14px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+  .step {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; display: flex; gap: 12px;
+  }
+  .step .n {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: 13.5px;
+    display: flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .step b { display: block; font-size: 14.5px; }
+  .step span { color: var(--muted); font-size: 13.5px; }
+  .how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  .how-grid > * { min-width: 0; }
+  .how-grid p { color: var(--muted); font-size: 14px; margin: 0 0 10px; }
+  .how-grid p:last-child { margin-bottom: 0; }
+  .decision-line { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--row-border); font-size: 14px; }
+  .decision-line:last-child { border-bottom: none; }
+  .decision-line span { color: var(--muted); }
+
+  /* ---------- Transaction detail modal (card form) ---------- */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 50;
+    background: var(--overlay); padding: 22px 16px;
+    overflow-y: auto;
+  }
+  .modal-overlay.open { display: flex; align-items: flex-start; justify-content: center; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    width: 100%; max-width: 560px; margin: auto 0;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+  }
+  .modal-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 16px 20px 0;
+  }
+  .modal-head h3 { font-size: 17px; font-weight: 650; margin: 0; flex: 1; }
+  .modal-close {
+    flex: none; width: 38px; height: 38px; min-height: 38px; padding: 0;
+    border-radius: 50%; font-size: 17px; line-height: 1;
+  }
+  .modal-body { padding: 14px 20px 20px; }
+  .ccard {
+    background: var(--ccard-bg); color: var(--ccard-text); border-radius: 12px;
+    padding: 18px 20px; aspect-ratio: 1.9; display: flex; flex-direction: column;
+    width: 100%;
+  }
+  .ccard .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .ccard .bank { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ccard-muted); }
+  .ccard .network { font-weight: 700; font-size: 15px; }
+  .ccard .chip { width: 38px; height: 28px; border-radius: 4px; background: #c9a86a; margin: 14px 0 10px; position: relative; }
+  .ccard .chip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #a98d55; }
+  .ccard .number {
+    font-size: 19px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums;
+    font-family: "SF Mono", Consolas, "Roboto Mono", monospace;
+  }
+  .ccard .bottom {
+    margin-top: auto; display: flex; justify-content: space-between; gap: 16px;
+    font-size: 11.5px; color: var(--ccard-muted); text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .ccard .bottom b { display: block; color: var(--ccard-text); font-size: 12.5px; margin-top: 2px; text-transform: capitalize; }
+  .modal-verdict { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; margin-top: 16px; }
+  .modal-verdict .big { font-size: 20px; font-weight: 700; text-transform: capitalize; }
+  .modal-verdict .meaning { color: var(--muted); font-size: 13.5px; flex: 1 1 190px; }
+  .modal .risk-line { margin: 13px 0 2px; }
+  .modal .risk-bar { height: 9px; border-radius: 5px; }
+  .modal .risk-top { font-size: 13.5px; margin-bottom: 5px; }
+  .key-details {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px;
+    margin-top: 15px; padding: 13px 15px;
+    background: var(--surface-soft); border: 1px solid var(--border); border-radius: 9px;
+  }
+  .key-details .k { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .key-details .v { font-weight: 650; font-size: 14.5px; margin-top: 1px; }
+  .more-btn { width: 100%; margin-top: 16px; min-height: 44px; }
+  .more-panel { display: none; margin-top: 6px; }
+  .more-panel.open { display: block; }
+  .field-group { margin-top: 14px; }
+  .field-group h5 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); margin: 0 0 6px; font-weight: 650;
+  }
+  .detail-fields { display: grid; grid-template-columns: 1fr auto; gap: 5px 20px; font-size: 14px; }
+  .detail-fields .k { color: var(--muted); }
+  .detail-fields .v { font-weight: 600; text-align: right; }
+
+  @media (max-width: 1080px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .overview-grid, .test-grid, .how-grid { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .result-card { position: static; }
+  }
+  @media (max-width: 900px) {
+    .col-why { display: none; }
+    .shell { grid-template-columns: 1fr; }
+    .sidebar {
+      position: static; height: auto; flex-direction: row; flex-wrap: wrap;
+      align-items: center; padding: 12px 14px; gap: 6px;
+      border-right: none; border-bottom: 1px solid var(--border);
+    }
+    .brand { padding: 0 8px 0 2px; flex: 1 1 auto; }
+    .brand p { display: none; }
+    .nav-label { display: none; }
+    .sidebar nav {
+      display: flex; flex-wrap: wrap; gap: 6px; width: 100%;
+      order: 3; padding-top: 4px;
+    }
+    .nav-item { width: auto; padding: 8px 12px; min-height: 40px; }
+    .nav-item .nav-dot { display: none; }
+    .sidebar-foot {
+      margin: 0 0 0 auto; padding: 0; border-top: none;
+      display: flex; align-items: center; gap: 8px; order: 2;
+    }
+    .theme-toggle { width: auto; }
+    .status { padding: 0; }
+    .status #status-text { display: none; }
+    main { padding: 18px 16px 36px; }
+    .table-scroll { max-height: none; }
+  }
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .col-city { display: none; }
+    .presets { grid-template-columns: 1fr; }
+    form .row { grid-template-columns: 1fr; }
+    .feed-actions { margin-left: 0; width: 100%; }
+    .feed-actions button { flex: 1; }
+    .search { max-width: none; flex: 1 1 100%; }
+    col.col-card { width: 18%; } col.col-merchant { width: 20%; }
+    col.col-city { width: 0; } col.col-amount { width: 21%; }
+    col.col-risk { width: 18%; } col.col-decision { width: 23%; }
+    td.num { font-size: 12.5px; }
+    col.col-why { width: 0; }
+    thead th { font-size: 11px; padding: 9px 6px; }
+    td { padding: 10px 6px; font-size: 13.5px; }
+    .cardnum { font-size: 13px; }
+    .badge { padding: 3px 8px; font-size: 12px; }
+    .risk-top { flex-direction: column; gap: 0; }
+    .key-details { grid-template-columns: 1fr; }
+    .ccard .number { font-size: 16px; }
+    .modal-overlay { padding: 12px 10px; }
+    .modal-body { padding: 12px 16px 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Card Fraud Detection</h1>
+      <p>Every transaction checked the moment it happens</p>
+    </div>
+    <div class="nav-label">Menu</div>
+    <nav aria-label="Dashboard sections">
+      <button type="button" class="nav-item active" data-view="overview"><span class="nav-dot"></span>Overview</button>
+      <button type="button" class="nav-item" data-view="live"><span class="nav-dot"></span>Live Transactions</button>
+      <button type="button" class="nav-item" data-view="test"><span class="nav-dot"></span>Test a Transaction</button>
+      <button type="button" class="nav-item" data-view="performance"><span class="nav-dot"></span>Model Performance</button>
+      <button type="button" class="nav-item" data-view="how"><span class="nav-dot"></span>How It Works</button>
+    </nav>
+    <div class="sidebar-foot">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">Night mode</button>
+      <span class="status" id="status"><span class="dot"></span><span id="status-text">Checking system…</span></span>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ================= Overview ================= -->
+    <section class="view active" id="view-overview">
+      <div class="view-head">
+        <h2>Overview</h2>
+        <p>This system checks every credit card transaction the moment it happens and
+          decides: <b>allow</b> it, send it for <b>review</b>, or <b>block</b> it —
+          with a clear reason for every decision.</p>
+      </div>
+
+      <div class="stats" aria-label="Session totals">
+        <div class="stat"><div class="label">Transactions checked</div><div class="value" id="s-checked">0</div><div class="note">Every transaction scored in this log</div></div>
+        <div class="stat"><div class="label">Blocked as fraud</div><div class="value" id="s-blocked">0</div><div class="note" id="s-review-note">0 sent to a human for review</div></div>
+        <div class="stat"><div class="label">Money protected</div><div class="value" id="s-amount">Rs 0</div><div class="note">Total value of blocked transactions</div></div>
+        <div class="stat"><div class="label">False alarms</div><div class="value" id="s-false">0</div><div class="note">Flagged, but actually normal</div></div>
+        <div class="stat"><div class="label">Missed fraud</div><div class="value" id="s-missed">0</div><div class="note">Allowed, but actually fraud</div></div>
+      </div>
+
+      <div class="overview-grid">
+        <section class="card">
+          <div class="card-head">
+            <h3>Recently flagged</h3>
+            <div class="hint">Latest blocked and review transactions. Click one to see the card and the reasons.</div>
+          </div>
+          <div id="flagged-list"></div>
+          <div class="empty" id="flagged-empty">
+            <p>Nothing flagged yet.</p>
+            <p class="sub">Start the live feed and flagged transactions will appear here.</p>
+            <button type="button" class="primary" data-goto="live" data-start-live="1">Start live feed</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>Quick actions</h3>
+            <div class="hint">Jump straight to what you want to do.</div>
+          </div>
+          <div class="card-body">
+            <div class="quick-actions">
+              <button type="button" class="primary" data-goto="live" data-start-live="1">
+                <b>Watch live transactions</b><span>See transactions being checked as they arrive</span></button>
+              <button type="button" data-goto="test">
+                <b>Test a transaction</b><span>Try a normal, stolen-card or takeover example</span></button>
+              <button type="button" data-goto="performance">
+                <b>See model performance</b><span>Fraud caught, false alarms and decision speed</span></button>
+              <button type="button" data-goto="how">
+                <b>How it works</b><span>The two models and the three decisions, in short</span></button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ================= Live Transactions ================= -->
+    <section class="view" id="view-live">
+      <div class="view-head">
+        <h2>Live Transactions</h2>
+        <p>Simulated card traffic, checked in real time. Click any transaction to open
+          its card and see why the system decided that way.</p>
+      </div>
+      <section class="card">
+        <div class="card-head">
+          <h3>Transaction feed</h3>
+          <div class="hint">The simulator uses 6% fraud so a short demo shows blocks.</div>
+        </div>
+        <div class="feed-tools">
+          <div class="chips" role="group" aria-label="Filter by decision">
+            <button type="button" class="chip active" data-filter="all">All</button>
+            <button type="button" class="chip" data-filter="block">Blocked</button>
+            <button type="button" class="chip" data-filter="review">Review</button>
+            <button type="button" class="chip" data-filter="allow">Allowed</button>
+          </div>
+          <div class="search">
+            <input id="feed-search" type="search" placeholder="Search merchant or card last 4"
+                   aria-label="Search by merchant or card last 4 digits">
+          </div>
+          <div class="feed-actions">
+            <button id="btn-simulate" type="button">Add 10 transactions</button>
+            <button id="btn-live" type="button" class="primary">Start live feed</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <colgroup>
+              <col class="col-card"><col class="col-merchant"><col class="col-city">
+              <col class="col-amount"><col class="col-risk"><col class="col-decision">
+              <col class="col-why">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Card</th><th>Merchant</th><th class="col-city">City / How</th>
+                <th class="num">Amount</th><th>Risk</th>
+                <th>Decision</th><th class="col-why">Main reason</th>
+              </tr>
+            </thead>
+            <tbody id="feed"></tbody>
+          </table>
+          <div class="empty" id="feed-empty">
+            <p>No transactions yet.</p>
+            <p class="sub">Start the live feed to watch transactions being checked as they arrive.</p>
+            <button type="button" class="primary" id="btn-empty-start">Start live feed</button>
+          </div>
+          <div class="empty" id="feed-nomatch" style="display:none">
+            <p>Nothing matches this filter.</p>
+            <p class="sub">Try a different filter, or clear the search.</p>
+            <button type="button" id="btn-clear-filter">Show everything</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ================= Test a Transaction ================= -->
+    <section class="view" id="view-test">
+      <div class="view-head">
+        <h2>Test a Transaction</h2>
+        <p>Pick an example, or fill in your own details, then press
+          “Check this transaction”. No real card number is ever needed.</p>
+      </div>
+      <div class="test-grid">
+        <section class="card">
+          <div class="card-body" style="padding-top:16px">
+            <div class="try-label">Try an example</div>
+            <div class="presets">
+              <button type="button" class="preset" id="preset-normal">
+                <b>Normal shopping</b><span>Groceries near home, daytime</span></button>
+              <button type="button" class="preset" id="preset-stolen">
+                <b>Stolen card</b><span>Big spend abroad at 2 AM</span></button>
+              <button type="button" class="preset" id="preset-takeover">
+                <b>Account takeover</b><span>New device, password changed</span></button>
+            </div>
+
+            <form id="predict-form" novalidate>
+              <div class="form-error" id="form-error"></div>
+              <div class="row">
+                <div><label for="f-amount">Amount (Rs)</label>
+                  <input id="f-amount" type="number" min="1" step="any" inputmode="decimal"></div>
+                <div><label for="f-hour">Time of day (hour, 0–23)</label>
+                  <input id="f-hour" type="number" min="0" max="23" inputmode="numeric">
+                  <div class="field-hint">13 means 1 PM, 2 means 2 AM</div></div>
+              </div>
+              <div class="row">
+                <div><label for="f-merchant-name">Merchant name</label>
+                  <input id="f-merchant-name" type="text" maxlength="60"></div>
+                <div><label for="f-merchant">Merchant type</label>
+                  <select id="f-merchant">
+                    <option value="grocery">Grocery</option><option value="fuel">Fuel</option>
+                    <option value="restaurant">Restaurant</option><option value="shopping">Shopping</option>
+                    <option value="travel">Travel</option><option value="electronics">Electronics</option>
+                    <option value="pharmacy">Pharmacy</option><option value="entertainment">Entertainment</option>
+                    <option value="cash_withdrawal">Cash withdrawal (ATM)</option>
+                    <option value="money_transfer">Money transfer</option>
+                  </select></div>
+              </div>
+              <div class="row">
+                <div><label for="f-city">City where card was used</label>
+                  <input id="f-city" type="text" maxlength="40"></div>
+                <div><label for="f-home-city">Cardholder's home city</label>
+                  <input id="f-home-city" type="text" maxlength="40"></div>
+              </div>
+              <div class="row">
+                <div><label for="f-channel">How was the card used?</label>
+                  <select id="f-channel">
+                    <option value="pos">In a store (POS)</option>
+                    <option value="online">Online</option>
+                    <option value="atm">ATM</option>
+                  </select></div>
+                <div><label for="f-vs-usual">Compared with usual spend</label>
+                  <select id="f-vs-usual">
+                    <option value="0.8">Smaller than usual</option>
+                    <option value="1.1">About usual</option>
+                    <option value="3">About 3x usual</option>
+                    <option value="8">About 8x usual</option>
+                    <option value="20">About 20x usual</option>
+                    <option value="24">About 24x usual</option>
+                    <option value="31">About 31x usual</option>
+                  </select></div>
+              </div>
+
+              <details class="more" id="more-details">
+                <summary>More details (optional)</summary>
+                <div class="inner">
+                  <div class="row">
+                    <div><label for="f-last4">Card last 4 digits</label>
+                      <input id="f-last4" type="text" inputmode="numeric" maxlength="4">
+                      <div class="field-hint">Display only — never enter a full card number</div></div>
+                    <div><label for="f-network">Card network</label>
+                      <select id="f-network"><option>Visa</option><option>Mastercard</option><option>RuPay</option></select></div>
+                  </div>
+                  <div class="row">
+                    <div><label for="f-segment">Cardholder type</label>
+                      <select id="f-segment">
+                        <option value="retail">Retail</option><option value="premium">Premium</option>
+                        <option value="student">Student</option><option value="business">Business</option>
+                      </select></div>
+                    <div><label for="f-distance">Distance from home (km)</label>
+                      <input id="f-distance" type="number" min="0" step="any" inputmode="decimal"></div>
+                  </div>
+                  <div class="row">
+                    <div><label for="f-last-hour">Transactions in the last hour</label>
+                      <input id="f-last-hour" type="number" min="0" inputmode="numeric"></div>
+                    <div><label for="f-last-day">Transactions in the last day</label>
+                      <input id="f-last-day" type="number" min="0" inputmode="numeric"></div>
+                  </div>
+                  <div class="row">
+                    <div><label for="f-days">Days since previous transaction</label>
+                      <input id="f-days" type="number" min="0" step="any" inputmode="decimal"></div>
+                    <div></div>
+                  </div>
+                  <div class="checks">
+                    <label class="check"><input type="checkbox" id="f-device"> Used on a new device</label>
+                    <label class="check"><input type="checkbox" id="f-foreign"> In a foreign country</label>
+                    <label class="check"><input type="checkbox" id="f-password"> Password changed recently</label>
+                  </div>
+                </div>
+              </details>
+
+              <button type="submit" class="primary score-btn">Check this transaction</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="card result-card">
+          <div class="card-head">
+            <h3>Result</h3>
+            <div class="hint">The decision and the reasons behind it.</div>
+          </div>
+          <div class="card-body">
+            <div class="result-empty" id="result-empty">
+              No transaction checked yet. Pick an example on the left and press
+              “Check this transaction” — the decision will appear here.
+            </div>
+            <div class="result" id="result" aria-live="polite" style="display:none"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ================= Model Performance ================= -->
+    <section class="view" id="view-performance">
+      <div class="view-head">
+        <h2>Model Performance</h2>
+        <p>How good is the model? Measured on 9,000 test transactions the model had
+          never seen during training.</p>
+      </div>
+      <section class="card">
+        <div class="card-body" style="padding-top:8px">
+          <div id="metrics"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ================= How It Works ================= -->
+    <section class="view" id="view-how">
+      <div class="view-head">
+        <h2>How It Works</h2>
+        <p>Two models look at every transaction together, so both known fraud
+          patterns and brand-new unusual behaviour get caught.</p>
+      </div>
+      <div class="steps">
+        <div class="step"><span class="n">1</span><div>
+          <b>A transaction arrives</b>
+          <span>Amount, merchant, city, time and how it compares with the cardholder's habits.</span>
+        </div></div>
+        <div class="step"><span class="n">2</span><div>
+          <b>Two models score it</b>
+          <span>One recognises known fraud patterns, the other spots behaviour that looks unusual.</span>
+        </div></div>
+        <div class="step"><span class="n">3</span><div>
+          <b>Decision in under a millisecond</b>
+          <span>Allow, review or block — always with the reasons shown.</span>
+        </div></div>
+      </div>
+      <div class="how-grid">
+        <section class="card">
+          <div class="card-head"><h3>The two models</h3></div>
+          <div class="card-body">
+            <p><b>Known-fraud model (XGBoost).</b> Trained on labelled examples of
+              fraud and normal spending, it recognises patterns like a stolen card
+              used abroad at night, or many tiny test charges in a row.</p>
+            <p><b>Unusual-behaviour model (autoencoder).</b> It learned only what
+              normal spending looks like. A transaction that does not fit that
+              picture gets a high anomaly score — even if that exact fraud trick
+              was never seen in training.</p>
+            <p>The two scores are blended into one risk score, and the strongest
+              warning signs are turned into plain-English reasons.</p>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>The three decisions</h3></div>
+          <div class="card-body">
+            <div class="decision-line"><span class="badge allow">allow</span>
+              <span>Low risk — the payment goes through.</span></div>
+            <div class="decision-line"><span class="badge review">review</span>
+              <span>Medium risk — a human checks before it goes through.</span></div>
+            <div class="decision-line"><span class="badge block">block</span>
+              <span>High risk — the payment is stopped.</span></div>
+            <p style="margin-top:12px">The review queue exists because blocking a real
+              customer's card is also costly. Borderline cases go to a person
+              instead of being decided by the model alone.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= Transaction detail modal ================= -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <h3 id="modal-title">Transaction detail</h3>
+      <button type="button" class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="ccard">
+        <div class="top">
+          <span class="bank">Credit Card</span>
+          <span class="network" id="cc-network">Visa</span>
+        </div>
+        <div class="chip"></div>
+        <div class="number" id="cc-number">&bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; 4821</div>
+        <div class="bottom">
+          <span>Card type<b id="cc-segment">Retail</b></span>
+          <span>Home city<b id="cc-home">Pune</b></span>
+        </div>
+      </div>
+
+      <div class="modal-verdict">
+        <span class="big" id="modal-decision">Allow</span>
+        <span id="modal-badge"></span>
+        <span class="meaning" id="modal-meaning"></span>
+      </div>
+      <div class="risk-line" id="modal-risk"></div>
+
+      <div class="key-details" id="modal-key"></div>
+
+      <h4>Why this decision</h4>
+      <ul id="modal-reasons"></ul>
+      <div class="model-scores" id="modal-scores"></div>
+
+      <button type="button" class="more-btn" id="modal-more-btn" aria-expanded="false">More details</button>
+      <div class="more-panel" id="modal-more"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const inr = (n) => "Rs " + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const channelLabel = { online: "Online", pos: "In store", atm: "ATM" };
+const decisionMeaning = {
+  allow: "Looks normal — the payment goes through.",
+  review: "Looks suspicious — a human should check before it goes through.",
+  block: "Looks like fraud — the payment is stopped.",
+};
+let liveTimer = null;
+let thresholds = { review: 0.16, block: 0.845 };
+let activeFilter = "all";
+const feedRows = [];  // { txn, tr } newest first
+
+/* ---------- Section switching (sidebar / tabs) ---------- */
+const views = ["overview", "live", "test", "performance", "how"];
+function showView(name) {
+  if (!views.includes(name)) name = "overview";
+  views.forEach((v) => $("view-" + v).classList.toggle("active", v === name));
+  document.querySelectorAll(".nav-item").forEach((b) =>
+    b.classList.toggle("active", b.dataset.view === name));
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".nav-item").forEach((b) => {
+  b.onclick = () => showView(b.dataset.view);
+});
+document.querySelectorAll("[data-goto]").forEach((b) => {
+  b.onclick = () => {
+    showView(b.dataset.goto);
+    if (b.dataset.startLive) setLive(true);
+  };
+});
+
+function decisionBadge(d) { return `<span class="badge ${d}">${d}</span>`; }
+function maskedCard(t) { return `&bull;&bull;&bull;&bull; ${esc(t.card_last4 || "----")}`; }
+
+function riskLevel(score) {
+  if (score >= thresholds.block) return ["High", "high"];
+  if (score >= thresholds.review) return ["Medium", "medium"];
+  return ["Low", "low"];
+}
+function riskCell(score) {
+  const pct = Math.round(Number(score) * 100);
+  const [label, cls] = riskLevel(Number(score));
+  return `<div class="risk-cell">
+    <div class="risk-top"><span class="risk-label">${label}</span><b>${pct}%</b></div>
+    <div class="risk-bar"><div class="risk-fill ${cls}" style="width:${Math.max(pct, 2)}%"></div></div>
+  </div>`;
+}
+function riskLine(score) {
+  const pct = Math.round(Number(score) * 100);
+  const [label, cls] = riskLevel(Number(score));
+  return `<div class="risk-top"><span class="risk-label">${label} risk</span><b>${pct}%</b></div>
+    <div class="risk-bar"><div class="risk-fill ${cls}" style="width:${Math.max(pct, 2)}%"></div></div>`;
+}
+
+/* ---------- Overview: recently flagged ---------- */
+function renderFlagged() {
+  const flagged = feedRows.map((r) => r.txn)
+    .filter((t) => t.decision === "block" || t.decision === "review")
+    .slice(0, 6);
+  $("flagged-empty").style.display = flagged.length ? "none" : "";
+  $("flagged-list").innerHTML = "";
+  flagged.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "flagged-row";
+    btn.innerHTML = `
+      <span class="flagged-main">
+        <b>${esc(t.merchant_name || t.merchant_category)}</b>
+        <span>${maskedCard(t)} &middot; ${esc(t.city || "-")} &middot; ${esc((t.reasons || [])[0] || "")}</span>
+      </span>
+      <span class="flagged-amount">${inr(t.amount)}</span>
+      ${decisionBadge(t.decision)}`;
+    btn.onclick = () => openDetail(t);
+    $("flagged-list").appendChild(btn);
+  });
+}
+
+/* ---------- Live feed ---------- */
+function rowMatches(t) {
+  if (activeFilter !== "all" && t.decision !== activeFilter) return false;
+  const q = $("feed-search").value.trim().toLowerCase();
+  if (!q) return true;
+  return String(t.merchant_name || "").toLowerCase().includes(q)
+      || String(t.card_last4 || "").includes(q);
+}
+function applyFilter() {
+  let visible = 0;
+  feedRows.forEach(({ txn, tr }) => {
+    const show = rowMatches(txn);
+    tr.style.display = show ? "" : "none";
+    if (show) visible++;
+  });
+  $("feed-empty").style.display = feedRows.length ? "none" : "";
+  $("feed-nomatch").style.display =
+    (feedRows.length && visible === 0) ? "" : "none";
+}
+
+function addFeedRow(t, isNew) {
+  const tr = document.createElement("tr");
+  if (isNew) tr.className = "new";
+  tr.innerHTML = `
+    <td><span class="cardnum">${maskedCard(t)}</span>
+      <div class="sub-note">${esc(t.card_network || "")}</div></td>
+    <td>${esc(t.merchant_name || t.merchant_category)}
+      <div class="sub-note" style="text-transform:capitalize">${esc(String(t.merchant_category).replace("_", " "))} &middot; ${String(t.hour).padStart(2, "0")}:00</div></td>
+    <td class="col-city">${esc(t.city || "-")}
+      <div class="sub-note">${channelLabel[t.channel] || esc(t.channel || "")}</div></td>
+    <td class="num">${inr(t.amount)}</td>
+    <td>${riskCell(t.risk_score)}</td>
+    <td>${decisionBadge(t.decision)}</td>
+    <td class="reasons col-why">${esc((t.reasons || [])[0] || "")}</td>`;
+  tr.onclick = () => openDetail(t);
+  $("feed").prepend(tr);
+  feedRows.unshift({ txn: t, tr });
+  while (feedRows.length > 30) {
+    const old = feedRows.pop();
+    old.tr.remove();
+  }
+  applyFilter();
+  renderFlagged();
+  return tr;
+}
+
+/* ---------- Transaction detail modal ---------- */
+let lastFocus = null;
+function openDetail(t) {
+  lastFocus = document.activeElement;
+  $("cc-network").textContent = t.card_network || "Visa";
+  $("cc-number").innerHTML =
+    `&bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; ${esc(t.card_last4 || "----")}`;
+  $("cc-segment").textContent = t.cardholder_segment || "retail";
+  $("cc-home").textContent = t.home_city || "-";
+  $("modal-decision").textContent = t.decision;
+  $("modal-badge").innerHTML = decisionBadge(t.decision);
+  $("modal-meaning").textContent = decisionMeaning[t.decision] || "";
+  $("modal-risk").innerHTML = riskLine(t.risk_score);
+
+  const key = [
+    ["Merchant", t.merchant_name || "-"],
+    ["Amount", inr(t.amount)],
+    ["City", t.city || "-"],
+    ["How the card was used", channelLabel[t.channel] || t.channel || "-"],
+    ["Time", String(t.hour).padStart(2, "0") + ":00"],
+    ["Home city", t.home_city || "-"],
+  ];
+  $("modal-key").innerHTML = key.map(([k, v]) =>
+    `<div><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join("");
+
+  $("modal-reasons").innerHTML =
+    (t.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("");
+  $("modal-scores").textContent =
+    (t.xgboost_score !== undefined && t.xgboost_score !== null)
+      ? `Known-fraud model (XGBoost): ${Math.round(Number(t.xgboost_score) * 100)}% · ` +
+        `Unusual-behaviour model (autoencoder): ${Math.round(Number(t.autoencoder_score) * 100)}%`
+      : "";
+
+  const yesNo = (v) => Number(v) ? "Yes" : "No";
+  const groups = [
+    ["This transaction", [
+      ["Merchant type", String(t.merchant_category).replace("_", " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase())],
+      ["Card network", t.card_network || "-"],
+      ["Cardholder type", String(t.cardholder_segment || "retail")
+        .replace(/\b\w/g, (c) => c.toUpperCase())],
+    ]],
+    ["Compared with the cardholder's habits", [
+      ["Distance from home", Number(t.distance_from_home_km).toLocaleString("en-IN") + " km"],
+      ["Amount vs usual spend", Number(t.amount_vs_usual).toFixed(1) + "x"],
+      ["Transactions last hour", t.txns_last_hour],
+      ["Transactions last day", t.txns_last_day],
+      ["Days since previous transaction", t.days_since_last_txn],
+    ]],
+    ["Warning signs checked", [
+      ["New device", yesNo(t.device_changed)],
+      ["Password changed recently", yesNo(t.password_changed)],
+      ["Foreign country", yesNo(t.foreign_country)],
+    ]],
+  ];
+  $("modal-more").innerHTML = groups.map(([title, fields]) => `
+    <div class="field-group"><h5>${title}</h5>
+      <div class="detail-fields">${fields.map(([k, v]) =>
+        `<div class="k">${k}</div><div class="v">${esc(v)}</div>`).join("")}
+      </div>
+    </div>`).join("");
+  $("modal-more").classList.remove("open");
+  $("modal-more-btn").textContent = "More details";
+  $("modal-more-btn").setAttribute("aria-expanded", "false");
+
+  $("modal-overlay").classList.add("open");
+  document.body.style.overflow = "hidden";
+  $("modal-close").focus();
+}
+function closeDetail() {
+  $("modal-overlay").classList.remove("open");
+  document.body.style.overflow = "";
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+$("modal-close").onclick = closeDetail;
+$("modal-overlay").addEventListener("click", (e) => {
+  if (e.target === $("modal-overlay")) closeDetail();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("modal-overlay").classList.contains("open")) closeDetail();
+});
+$("modal-more-btn").onclick = () => {
+  const panel = $("modal-more");
+  const open = panel.classList.toggle("open");
+  $("modal-more-btn").textContent = open ? "Show less" : "More details";
+  $("modal-more-btn").setAttribute("aria-expanded", open ? "true" : "false");
+};
+
+async function refreshStats() {
+  const s = await (await fetch("/stats")).json();
+  $("s-checked").textContent = s.checked.toLocaleString("en-IN");
+  $("s-blocked").textContent = s.blocked.toLocaleString("en-IN");
+  $("s-review-note").textContent =
+    `${s.review.toLocaleString("en-IN")} sent to a human for review`;
+  $("s-amount").textContent = inr(s.amount_blocked);
+  $("s-false").textContent = s.false_alarms.toLocaleString("en-IN");
+  $("s-missed").textContent = s.missed_fraud.toLocaleString("en-IN");
+}
+
+async function simulate(count) {
+  const data = await (await fetch(`/simulate?count=${count}`, { method: "POST" })).json();
+  data.transactions.forEach((t) => addFeedRow(t, true));
+  refreshStats();
+}
+
+function setLive(on) {
+  if (on && !liveTimer) {
+    simulate(5);
+    liveTimer = setInterval(() => simulate(3), 3000);
+  } else if (!on && liveTimer) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
+  $("btn-live").textContent = liveTimer ? "Pause live feed" : "Start live feed";
+}
+$("btn-simulate").onclick = () => simulate(10);
+$("btn-live").onclick = () => setLive(!liveTimer);
+$("btn-empty-start").onclick = () => setLive(true);
+
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.onclick = () => {
+    document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    activeFilter = chip.dataset.filter;
+    applyFilter();
+  };
+});
+$("feed-search").addEventListener("input", applyFilter);
+$("btn-clear-filter").onclick = () => {
+  $("feed-search").value = "";
+  document.querySelector('.chip[data-filter="all"]').click();
+};
+
+const presets = {
+  normal: { last4: "4821", network: "Visa", merchantName: "BigBasket", merchant: "grocery",
+    city: "Pune", homeCity: "Pune", channel: "pos", segment: "retail",
+    amount: 850, hour: 13, distance: 3, vsUsual: "1.1", lastHour: 0, lastDay: 3, days: 1,
+    device: false, foreign: false, password: false },
+  stolen: { last4: "9034", network: "Mastercard", merchantName: "Croma", merchant: "electronics",
+    city: "Dubai", homeCity: "Pune", channel: "pos", segment: "premium",
+    amount: 72000, hour: 2, distance: 1900, vsUsual: "24", lastHour: 4, lastDay: 12, days: 9,
+    device: true, foreign: true, password: false },
+  takeover: { last4: "2217", network: "RuPay", merchantName: "IMPS Transfer", merchant: "money_transfer",
+    city: "Delhi", homeCity: "Jaipur", channel: "online", segment: "retail",
+    amount: 95000, hour: 3, distance: 280, vsUsual: "31", lastHour: 5, lastDay: 14, days: 21,
+    device: true, foreign: false, password: true },
+};
+function applyPreset(name) {
+  const p = presets[name];
+  $("f-last4").value = p.last4; $("f-network").value = p.network;
+  $("f-merchant-name").value = p.merchantName; $("f-merchant").value = p.merchant;
+  $("f-city").value = p.city; $("f-home-city").value = p.homeCity;
+  $("f-channel").value = p.channel; $("f-segment").value = p.segment;
+  $("f-amount").value = p.amount; $("f-hour").value = p.hour;
+  $("f-distance").value = p.distance; $("f-vs-usual").value = p.vsUsual;
+  $("f-last-hour").value = p.lastHour; $("f-last-day").value = p.lastDay;
+  $("f-days").value = p.days;
+  $("f-device").checked = p.device; $("f-foreign").checked = p.foreign;
+  $("f-password").checked = p.password;
+  document.querySelectorAll(".preset").forEach((b) => b.classList.remove("active"));
+  $("preset-" + name).classList.add("active");
+  clearError();
+}
+["normal", "stolen", "takeover"].forEach((name) => {
+  $("preset-" + name).onclick = () => applyPreset(name);
+});
+applyPreset("normal");
+
+function clearError() {
+  $("form-error").style.display = "none";
+  document.querySelectorAll("input.invalid").forEach((i) => i.classList.remove("invalid"));
+}
+function showError(message, fieldId) {
+  const box = $("form-error");
+  box.textContent = message;
+  box.style.display = "block";
+  if (fieldId) {
+    $(fieldId).classList.add("invalid");
+    $(fieldId).focus();
+  }
+}
+
+$("predict-form").onsubmit = async (e) => {
+  e.preventDefault();
+  clearError();
+  const amount = Number($("f-amount").value);
+  const hour = Number($("f-hour").value);
+  if (!$("f-amount").value || !(amount > 0))
+    return showError("Please enter the amount — for example 850.", "f-amount");
+  if ($("f-hour").value === "" || hour < 0 || hour > 23)
+    return showError("Please enter the hour between 0 and 23 — 13 means 1 PM.", "f-hour");
+  if (!$("f-merchant-name").value.trim())
+    return showError("Please enter the merchant name — for example BigBasket.", "f-merchant-name");
+  if (!$("f-city").value.trim())
+    return showError("Please enter the city where the card was used.", "f-city");
+  if (!$("f-home-city").value.trim())
+    return showError("Please enter the cardholder's home city.", "f-home-city");
+  const last4 = $("f-last4").value.trim() || "4821";
+  if (!/^\d{4}$/.test(last4)) {
+    $("more-details").open = true;
+    return showError("Card last 4 digits should be exactly 4 numbers.", "f-last4");
+  }
+
+  const body = {
+    amount, hour,
+    merchant_category: $("f-merchant").value,
+    merchant_name: $("f-merchant-name").value.trim(),
+    distance_from_home_km: Number($("f-distance").value) || 0,
+    device_changed: $("f-device").checked ? 1 : 0,
+    foreign_country: $("f-foreign").checked ? 1 : 0,
+    online: $("f-channel").value === "online" ? 1 : 0,
+    channel: $("f-channel").value,
+    city: $("f-city").value.trim(), home_city: $("f-home-city").value.trim(),
+    card_last4: last4, card_network: $("f-network").value,
+    cardholder_segment: $("f-segment").value,
+    password_changed: $("f-password").checked ? 1 : 0,
+    txns_last_hour: Number($("f-last-hour").value) || 0,
+    txns_last_day: Number($("f-last-day").value) || 0,
+    amount_vs_usual: Number($("f-vs-usual").value),
+    days_since_last_txn: Number($("f-days").value) || 0,
+  };
+  let r;
+  try {
+    const resp = await fetch("/predict", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) throw new Error("bad response");
+    r = await resp.json();
+  } catch {
+    return showError("Could not reach the scoring service. Is the server still running?");
+  }
+
+  const nextTry = {
+    allow: "Try the “Stolen card” example to see a transaction get blocked.",
+    review: "Try changing the amount or city and check again to see the decision move.",
+    block: "Try the “Normal shopping” example to see a transaction get allowed.",
+  }[r.decision];
+  $("result-empty").style.display = "none";
+  const box = $("result");
+  box.style.display = "block";
+  box.innerHTML = `
+    <div class="verdict">
+      <span class="big">${r.decision}</span>
+      ${decisionBadge(r.decision)}
+      <span class="meaning">${decisionMeaning[r.decision]}</span>
+    </div>
+    <div class="risk-line">${riskLine(r.risk_score)}</div>
+    <h4>Why this decision</h4>
+    <ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <div class="next"><b>What to try next:</b> ${nextTry}</div>
+    <div class="scores">Known-fraud model (XGBoost): ${Math.round(r.xgboost_score * 100)}% ·
+      Unusual-behaviour model (autoencoder): ${Math.round(r.autoencoder_score * 100)}% ·
+      decided in ${r.latency_ms} ms</div>
+    <button type="button" class="view-card-btn" id="result-view-card">View card details</button>`;
+  $("result-view-card").onclick = () => openDetail(r);
+  addFeedRow(r, true);
+  refreshStats();
+};
+
+async function loadMetrics() {
+  const m = await (await fetch("/metrics")).json();
+  const t = m.test_metrics_block_decision;
+  const rows = [
+    ["Fraud caught (recall)", t.recall,
+     "Out of every 100 real fraud transactions, this share was blocked outright. " +
+     "Counting the review queue too, it rises to " +
+     m.test_metrics_review_or_block.recall + "."],
+    ["Blocks that were right (precision)", t.precision,
+     "Out of every 100 transactions blocked, this share really was fraud — " +
+     "the rest were false alarms."],
+    ["Overall balance (F1 score)", t.f1,
+     "One number balancing fraud caught against false alarms. Higher is better; 1 is perfect."],
+    ["Ranking quality (PR-AUC)", t.pr_auc,
+     "How well fraud transactions are ranked above normal ones across all cut-offs."],
+    ["False alarm rate", t.false_positive_rate,
+     "Share of normal transactions wrongly blocked — about 3 in every 10,000. " +
+     "Keeping this low protects real customers."],
+    ["Decision speed", m.latency_ms_single_transaction.median + " ms",
+     "Median time to score one transaction, measured on CPU."],
+  ];
+  $("metrics").innerHTML = rows.map(([name, value, plain]) => `
+    <div class="metric-row">
+      <div class="name">${name}</div>
+      <div class="value">${value}</div>
+      <div class="plain">${plain}</div>
+    </div>`).join("");
+}
+
+async function loadHealth() {
+  try {
+    const h = await (await fetch("/health")).json();
+    thresholds = h.thresholds;
+    $("status").classList.add("online");
+    $("status-text").textContent = "System online";
+  } catch {
+    $("status-text").textContent = "System unreachable";
+  }
+}
+
+async function loadFeed() {
+  const data = await (await fetch("/transactions?limit=30")).json();
+  const rows = [...data.transactions].reverse();
+  rows.forEach((t) =>
+    addFeedRow({ ...t, reasons: (t.reasons || "").split(" | ").filter(Boolean) }, false));
+  applyFilter();
+  renderFlagged();
+}
+
+function applyThemeLabel() {
+  const night = document.documentElement.getAttribute("data-theme") === "night";
+  const btn = $("theme-toggle");
+  btn.textContent = night ? "Day mode" : "Night mode";
+  btn.setAttribute("aria-pressed", night ? "true" : "false");
+  btn.title = night ? "Switch to the bright day theme" : "Switch to the dark night theme";
+}
+$("theme-toggle").onclick = () => {
+  const next = document.documentElement.getAttribute("data-theme") === "night" ? "day" : "night";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("fraud-theme", next); } catch (e) {}
+  applyThemeLabel();
+};
+applyThemeLabel();
+
+showView((location.hash || "#overview").slice(1));
+loadHealth(); loadMetrics(); refreshStats(); loadFeed();
+</script>
+</body>
+</html>
